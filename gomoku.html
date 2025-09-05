@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋游戏</title>
+    <style>
+        body {
+            font-family: "Microsoft YaHei", sans-serif;
+            text-align: center;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        h1 {
+            color: #333;
+        }
+        
+        #gameInfo {
+            font-size: 18px;
+            margin: 10px 0;
+            color: #666;
+        }
+        
+        #gameCanvas {
+            background-color: #dcb369;
+            border: 2px solid #333;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+        }
+        
+        #controls {
+            margin: 15px 0;
+        }
+        
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            margin: 0 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background-color: #45a049;
+        }
+        
+        #instructions {
+            max-width: 500px;
+            margin: 20px auto;
+            padding: 15px;
+            background-color: #fff;
+            border-radius: 5px;
+            box-shadow: 0 0 5px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <h1>五子棋游戏</h1>
+    <div id="gameInfo">游戏进行中 - 轮到黑子</div>
+    
+    <div id="controls">
+        <button onclick="restartGame()">重新开始</button>
+    </div>
+    
+    <canvas id="gameCanvas" width="600" height="600"></canvas>
+    
+    <div id="instructions">
+        <h3>游戏说明</h3>
+        <p>1. 黑子先行，点击棋盘交叉点落子</p>
+        <p>2. 率先连成五子者获胜</p>
+        <p>3. 点击"重新开始"按钮可以重新游戏</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoDiv = document.getElementById('gameInfo');
+        
+        const BOARD_SIZE = 15;
+        const CELL_SIZE = 40;
+        const STONE_RADIUS = 17;
+        
+        // 初始化棋盘
+        let board = [];
+        let isBlackTurn = true;
+        let gameOver = false;
+        
+        function initBoard() {
+            board = [];
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                board[i] = [];
+                for (let j = 0; j < BOARD_SIZE; j++) {
+                    board[i][j] = 0; // 0: 空, 1: 黑子, 2: 白子
+                }
+            }
+            isBlackTurn = true;
+            gameOver = false;
+            infoDiv.textContent = "游戏进行中 - 轮到黑子";
+            drawBoard();
+        }
+        
+        function drawBoard() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制棋盘背景
+            ctx.fillStyle = "#dcb369";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // 绘制网格线
+            ctx.strokeStyle = "#000";
+            ctx.lineWidth = 1;
+            
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                // 垂直线
+                ctx.beginPath();
+                ctx.moveTo(20 + i * CELL_SIZE, 20);
+                ctx.lineTo(20 + i * CELL_SIZE, 20 + (BOARD_SIZE - 1) * CELL_SIZE);
+                ctx.stroke();
+                
+                // 水平线
+                ctx.beginPath();
+                ctx.moveTo(20, 20 + i * CELL_SIZE);
+                ctx.lineTo(20 + (BOARD_SIZE - 1) * CELL_SIZE, 20 + i * CELL_SIZE);
+                ctx.stroke();
+            }
+            
+            // 绘制天元和星位
+            ctx.fillStyle = "#000";
+            const stars = [[3, 3], [3, 11], [11, 3], [11, 11], [7, 7]];
+            stars.forEach(([x, y]) => {
+                ctx.beginPath();
+                ctx.arc(20 + x * CELL_SIZE, 20 + y * CELL_SIZE, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            // 绘制棋子
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] !== 0) {
+                        const x = 20 + col * CELL_SIZE;
+                        const y = 20 + row * CELL_SIZE;
+                        
+                        if (board[row][col] === 1) {
+                            // 黑子
+                            ctx.fillStyle = "#000";
+                        } else {
+                            // 白子
+                            ctx.fillStyle = "#fff";
+                        }
+                        
+                        ctx.beginPath();
+                        ctx.arc(x, y, STONE_RADIUS, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = "#000";
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+        
+        function getBoardPosition(x, y) {
+            const rect = canvas.getBoundingClientRect();
+            const canvasX = x - rect.left;
+            const canvasY = y - rect.top;
+            
+            const col = Math.round((canvasX - 20) / CELL_SIZE);
+            const row = Math.round((canvasY - 20) / CELL_SIZE);
+            
+            if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
+                return {row, col};
+            }
+            return null;
+        }
+        
+        function placeStone(row, col) {
+            if (gameOver || board[row][col] !== 0) return false;
+            
+            board[row][col] = isBlackTurn ? 1 : 2;
+            
+            if (checkWin(row, col)) {
+                gameOver = true;
+                const winner = isBlackTurn ? "黑子" : "白子";
+                infoDiv.textContent = `游戏结束 - ${winner}获胜!`;
+                setTimeout(() => {
+                    alert(`${winner}获胜!`);
+                }, 100);
+            } else {
+                isBlackTurn = !isBlackTurn;
+                infoDiv.textContent = `游戏进行中 - 轮到${isBlackTurn ? "黑子" : "白子"}`;
+            }
+            
+            drawBoard();
+            return true;
+        }
+        
+        function checkWin(row, col) {
+            const player = board[row][col];
+            const directions = [
+                [1, 0],   // 水平
+                [0, 1],   // 垂直
+                [1, 1],   // 主对角线
+                [1, -1]   // 副对角线
+            ];
+            
+            for (let [dx, dy] of directions) {
+                let count = 1;
+                
+                // 正方向检查
+                for (let i = 1; i < 5; i++) {
+                    const r = row + i * dx;
+                    const c = col + i * dy;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+                
+                // 反方向检查
+                for (let i = 1; i < 5; i++) {
+                    const r = row - i * dx;
+                    const c = col - i * dy;
+                    if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) {
+                        count++;
+                    } else {
+                        break;
+                    }
+                }
+                
+                if (count >= 5) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+        
+        function restartGame() {
+            initBoard();
+        }
+        
+        // 事件监听
+        canvas.addEventListener('click', function(e) {
+            if (gameOver) return;
+            
+            const pos = getBoardPosition(e.clientX, e.clientY);
+            if (pos) {
+                placeStone(pos.row, pos.col);
+            }
+        });
+        
+        // 初始化游戏
+        window.onload = function() {
+            initBoard();
+        };
+    </script>
+</body>
+</html>
